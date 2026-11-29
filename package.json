@@ -1,6 +1,6 @@
 {
   "name": "rutapagos",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Sistema web de registro y control de pagos para Ruta Sur Alquiler de Autos (Moquegua)",
   "workspaces": [
