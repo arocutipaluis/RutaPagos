@@ -1,0 +1,27 @@
+{
+  "name": "rutapagos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sistema web de registro y control de pagos para Ruta Sur Alquiler de Autos (Moquegua)",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "setup": "npm install && npm run db:setup",
+    "db:generate": "node scripts/run-prisma.mjs generate",
+    "db:migrate": "node scripts/run-prisma.mjs migrate deploy",
+    "db:migrate:dev": "node scripts/run-prisma.mjs migrate dev",
+    "db:push": "node scripts/run-prisma.mjs db push",
+    "db:seed": "npm --workspace=backend run db:seed",
+    "db:setup": "npm run db:generate && npm run db:migrate && npm run db:seed",
+    "dev": "concurrently -n API,WEB -c blue,green \"npm --workspace=backend run dev\" \"npm --workspace=frontend run dev\"",
+    "build": "npm --workspace=backend run build && npm --workspace=frontend run build",
+    "start": "npm --workspace=backend run start",
+    "test": "npm --workspace=backend run test",
+    "cert:gen": "node scripts/generate-cert.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
