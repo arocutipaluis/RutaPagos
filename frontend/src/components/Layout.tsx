@@ -61,22 +61,6 @@ export function Layout({ children }: { children: ReactNode }) {
             </span>
           </NavLink>
 
-          <nav className="nav-desktop" aria-label="Navegación principal">
-            {visibleItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) => `nav-link ${isActive ? 'nav-link--active' : ''}`}
-                >
-                  <Icon size={15} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
-
           <div className="topbar__actions">
             {user && (
               <div className="user-meta">
@@ -106,6 +90,24 @@ export function Layout({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
+
+        <nav className="nav-desktop-bar" aria-label="Navegación principal">
+          <div className="nav-desktop">
+            {visibleItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => `nav-link ${isActive ? 'nav-link--active' : ''}`}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </div>
+        </nav>
 
         {mobileOpen && (
           <nav className="nav-mobile" aria-label="Navegación móvil">
