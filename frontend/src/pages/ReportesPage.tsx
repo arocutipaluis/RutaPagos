@@ -213,17 +213,17 @@ export function ReportesPage() {
         <>
           <section className="stat-strip" aria-label="Totales del reporte">
             <div className="stat-item">
-              <span className="stat-item__label">Total de ingresos del período</span>
+              <span className="stat-item__label">Ingresos del período</span>
               <span className="stat-item__value stat-item__value--accent">
                 {formatSoles(ingresos.totalIngresos)}
               </span>
             </div>
             <div className="stat-item">
-              <span className="stat-item__label">Pagos vigentes incluidos</span>
+              <span className="stat-item__label">Pagos vigentes</span>
               <span className="stat-item__value">{ingresos.cantidadPagos}</span>
             </div>
             <div className="stat-item">
-              <span className="stat-item__label">Saldo total pendiente</span>
+              <span className="stat-item__label">Saldo pendiente</span>
               <span className="stat-item__value stat-item__value--error">
                 {formatSoles(saldos.totalPorCobrar)}
               </span>
