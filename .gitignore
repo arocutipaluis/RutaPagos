@@ -1,0 +1,36 @@
+# Variables de entorno y secretos
+.env
+.env.local
+.env.*.local
+
+# Dependencias
+node_modules/
+
+# Compilados
+dist/
+build/
+coverage/
+.vite/
+
+# Base de datos local y temporales SQLite
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+backend/data/
+backend/prisma/*.db*
+
+# Respaldos generados en ejecucion y certificados locales
+backups/
+backend/backups/
+certs/*.pem
+certs/*.key
+certs/*.crt
+
+# Herramientas locales del asistente y logs
+.agents/
+.hallmark/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
