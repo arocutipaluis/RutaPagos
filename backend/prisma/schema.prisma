@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Usuario {
+  id               Int       @id @default(autoincrement())
+  username         String    @unique
+  nombreCompleto   String    @map("nombre_completo")
+  passwordHash     String    @map("password_hash")
+  rol              String    @default("OPERADOR") // ADMINISTRADOR | OPERADOR
+  activo           Boolean   @default(true)
+  intentosFallidos Int       @default(0) @map("intentos_fallidos")
+  bloqueado        Boolean   @default(false)
+  bloqueadoHasta   DateTime? @map("bloqueado_hasta")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  contratosRegistrados Contrato[]   @relation("ContratoUsuario")
+  pagosRegistrados     Pago[]       @relation("PagoUsuario")
+  pagosAnulados        Pago[]       @relation("PagoAnulacionUsuario")
+  garantiasRetenidas   Garantia[]   @relation("GarantiaRetencionUsuario")
+  garantiasDevueltas   Garantia[]   @relation("GarantiaDevolucionUsuario")
+  penalidades          Penalidad[]
+  cierresCaja          CierreCaja[]
+  bitacoraEventos      Bitacora[]
+  respaldos            Respaldo[]
+
+  @@map("usuarios")
+}
+
+model Cliente {
+  id                  Int       @id @default(autoincrement())
+  tipoDocumento       String    @map("tipo_documento") // DNI | RUC
+  nroDocumento        String    @map("nro_documento")
+  nombresCompletos    String    @map("nombres_completos")
+  telefono            String
+  licenciaConducir    String    @map("licencia_conducir")
+  correo              String?
+  consentimientoDatos Boolean   @default(false) @map("consentimiento_datos")
+  fechaConsentimiento DateTime? @map("fecha_consentimiento")
+  activo              Boolean   @default(true)
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  contratos Contrato[]
+
+  @@index([nroDocumento])
+  @@index([nombresCompletos])
+  @@map("clientes")
+}
+
+model Vehiculo {
+  id           Int      @id @default(autoincrement())
+  placa        String   @unique
+  marca        String
+  modelo       String
+  anio         Int
+  color        String?
+  tarifaDiaria Float    @map("tarifa_diaria")
+  estado       String   @default("DISPONIBLE") // DISPONIBLE | ALQUILADO | MANTENIMIENTO
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  contratos Contrato[]
+
+  @@index([estado])
+  @@map("vehiculos")
+}
+
+model Contrato {
+  id            Int      @id @default(autoincrement())
+  codigo        String   @unique // CT-0001
+  clienteId     Int      @map("cliente_id")
+  vehiculoId    Int      @map("vehiculo_id")
+  usuarioId     Int      @map("usuario_id")
+  fechaInicio   DateTime @map("fecha_inicio")
+  fechaFin      DateTime @map("fecha_fin")
+  dias          Int
+  tarifaDiaria  Float    @map("tarifa_diaria")
+  montoAlquiler Float    @map("monto_alquiler")
+  estado        String   @default("VIGENTE") // VIGENTE | FINALIZADO | CANCELADO
+  observaciones String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  cliente     Cliente     @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  vehiculo    Vehiculo    @relation(fields: [vehiculoId], references: [id], onDelete: Restrict)
+  usuario     Usuario     @relation("ContratoUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  pagos       Pago[]
+  garantias   Garantia[]
+  penalidades Penalidad[]
+
+  @@index([clienteId])
+  @@index([vehiculoId])
+  @@index([estado])
+  @@map("contratos")
+}
+
+model MetodoPago {
+  id                   Int     @id @default(autoincrement())
+  codigo               String  @unique // efectivo | transferencia | billetera_digital | tarjeta
+  nombre               String  // Efectivo | Transferencia | Yape / Plin | Tarjeta
+  requiereNroOperacion Boolean @default(false) @map("requiere_nro_operacion")
+  activo               Boolean @default(true)
+  orden                Int     @default(0)
+
+  pagos         Pago[]
+  cierreDetalle CierreCajaDetalle[]
+
+  @@map("metodos_pago")
+}
+
+model Pago {
+  id                 Int       @id @default(autoincrement())
+  codigoConstancia   String    @unique @map("codigo_constancia") // CP-0001
+  contratoId         Int       @map("contrato_id")
+  metodoPagoId       Int       @map("metodo_pago_id")
+  usuarioId          Int       @map("usuario_id")
+  tipo               String    // adelanto | saldo | garantia | penalidad
+  monto              Float
+  fechaPago          DateTime  @default(now()) @map("fecha_pago")
+  nroOperacion       String?   @map("nro_operacion")
+  observacion        String?
+  anulado            Boolean   @default(false)
+  motivoAnulacion    String?   @map("motivo_anulacion")
+  fechaAnulacion     DateTime? @map("fecha_anulacion")
+  usuarioAnulacionId Int?      @map("usuario_anulacion_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  contrato         Contrato   @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+  metodoPago       MetodoPago @relation(fields: [metodoPagoId], references: [id], onDelete: Restrict)
+  usuario          Usuario    @relation("PagoUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  usuarioAnulacion Usuario?   @relation("PagoAnulacionUsuario", fields: [usuarioAnulacionId], references: [id], onDelete: Restrict)
+  garantia         Garantia?
+
+  @@index([contratoId])
+  @@index([fechaPago])
+  @@index([nroOperacion])
+  @@index([anulado])
+  @@map("pagos")
+}
+
+model Garantia {
+  id                    Int       @id @default(autoincrement())
+  contratoId            Int       @map("contrato_id")
+  pagoId                Int?      @unique @map("pago_id")
+  monto                 Float
+  estado                String    @default("RETENIDA") // RETENIDA | DEVUELTA
+  fechaRetencion        DateTime  @default(now()) @map("fecha_retencion")
+  usuarioRetencionId    Int       @map("usuario_retencion_id")
+  fechaDevolucion       DateTime? @map("fecha_devolucion")
+  usuarioDevolucionId   Int?      @map("usuario_devolucion_id")
+  observacionDevolucion String?   @map("observacion_devolucion")
+
+  contrato          Contrato @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+  pago              Pago?    @relation(fields: [pagoId], references: [id], onDelete: Restrict)
+  usuarioRetencion  Usuario  @relation("GarantiaRetencionUsuario", fields: [usuarioRetencionId], references: [id], onDelete: Restrict)
+  usuarioDevolucion Usuario? @relation("GarantiaDevolucionUsuario", fields: [usuarioDevolucionId], references: [id], onDelete: Restrict)
+
+  @@index([contratoId])
+  @@index([estado])
+  @@map("garantias")
+}
+
+model Penalidad {
+  id            Int      @id @default(autoincrement())
+  contratoId    Int      @map("contrato_id")
+  concepto      String
+  monto         Float
+  fechaRegistro DateTime @default(now()) @map("fecha_registro")
+  estado        String   @default("PENDIENTE") // PENDIENTE | PAGADA | ANULADA
+  usuarioId     Int      @map("usuario_id")
+  observacion   String?
+
+  contrato Contrato @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([contratoId])
+  @@map("penalidades")
+}
+
+model CierreCaja {
+  id                   Int      @id @default(autoincrement())
+  fecha                String   // YYYY-MM-DD (zona horaria Peru)
+  usuarioId            Int      @map("usuario_id")
+  totalEsperado        Float    @map("total_esperado")
+  totalContadoEfectivo Float    @map("total_contado_efectivo")
+  totalContadoGeneral  Float    @map("total_contado_general")
+  totalDiferencia      Float    @map("total_diferencia")
+  observaciones        String?
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  usuario  Usuario             @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  detalles CierreCajaDetalle[]
+
+  @@index([fecha])
+  @@map("cierres_caja")
+}
+
+model CierreCajaDetalle {
+  id           Int   @id @default(autoincrement())
+  cierreId     Int   @map("cierre_id")
+  metodoPagoId Int   @map("metodo_pago_id")
+  esperado     Float
+  contado      Float
+  diferencia   Float
+
+  cierre     CierreCaja @relation(fields: [cierreId], references: [id], onDelete: Cascade)
+  metodoPago MetodoPago @relation(fields: [metodoPagoId], references: [id], onDelete: Restrict)
+
+  @@map("cierre_caja_detalles")
+}
+
+model Bitacora {
+  id        Int      @id @default(autoincrement())
+  usuarioId Int?     @map("usuario_id")
+  accion    String
+  entidad   String
+  entidadId String?  @map("entidad_id")
+  detalle   String
+  ip        String?
+  fechaHora DateTime @default(now()) @map("fecha_hora")
+
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([fechaHora])
+  @@index([entidad])
+  @@index([usuarioId])
+  @@map("bitacora")
+}
+
+model Respaldo {
+  id                 Int       @id @default(autoincrement())
+  nombreArchivo      String    @unique @map("nombre_archivo")
+  tipo               String    @default("MANUAL") // MANUAL | AUTOMATICO
+  tamanoBytes        Int       @map("tamano_bytes")
+  sha256             String
+  resumenRegistros   String    @map("resumen_registros")
+  usuarioId          Int?      @map("usuario_id")
+  fechaCreacion      DateTime  @default(now()) @map("fecha_creacion")
+  ultimaVerificacion DateTime? @map("ultima_verificacion")
+
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([fechaCreacion])
+  @@map("respaldos")
+}
