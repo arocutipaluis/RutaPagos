@@ -79,9 +79,21 @@ export class PdfConstanciaService {
       doc.moveTo(48, y).lineTo(547, y).strokeColor('#cbd5e1').lineWidth(1).stroke();
       y += 12;
 
-      const drawPair = (label: string, value: string, xPos: number, yPos: number, labelW = 110) => {
+      const drawPair = (
+        label: string,
+        value: string,
+        xPos: number,
+        yPos: number,
+        labelW = 110,
+        valueW = 155,
+        maxH = 16
+      ) => {
         doc.fillColor('#475569').font('Helvetica-Bold').fontSize(10).text(label, xPos, yPos, { width: labelW });
-        doc.fillColor('#0f172a').font('Helvetica').fontSize(10).text(value, xPos + labelW, yPos, { width: 155 });
+        doc
+          .fillColor('#0f172a')
+          .font('Helvetica')
+          .fontSize(10)
+          .text(value, xPos + labelW, yPos, { width: valueW, height: maxH, ellipsis: true });
       };
 
       drawPair('Cliente:', pago.contrato.cliente.nombresCompletos, 48, y, 90);
@@ -118,11 +130,12 @@ export class PdfConstanciaService {
       doc.rect(48, y, 499, 118).fill('#f8fafc').stroke('#cbd5e1');
 
       const innerY = y + 14;
-      drawPair('Concepto / Tipo:', TIPO_LABELS[pago.tipo] || pago.tipo, 64, innerY, 120);
-      drawPair('Método de pago:', pago.metodoPago.nombre, 64, innerY + 20, 120);
-      drawPair('N.° de operación:', pago.nroOperacion || 'No aplica (Efectivo)', 64, innerY + 40, 120);
-      drawPair('Fecha y hora:', formatDateTimePE(pago.fechaPago), 64, innerY + 60, 120);
-      drawPair('Observación:', pago.observacion || '—', 64, innerY + 80, 120);
+      drawPair('Concepto / Tipo:', TIPO_LABELS[pago.tipo] || pago.tipo, 64, innerY, 120, 170, 16);
+      drawPair('Método de pago:', pago.metodoPago.nombre, 64, innerY + 20, 120, 170, 16);
+      drawPair('N.° de operación:', pago.nroOperacion || 'No aplica (Efectivo)', 64, innerY + 40, 120, 170, 16);
+      drawPair('Fecha y hora:', formatDateTimePE(pago.fechaPago), 64, innerY + 60, 120, 170, 16);
+      // AUD-13: acotar altura/ancho de observación larga para evitar desborde fuera del recuadro
+      drawPair('Observación:', pago.observacion || '—', 64, innerY + 80, 120, 170, 26);
 
       // Caja de monto destacado
       doc.rect(365, y + 18, 166, 76).fill('#1d4ed8');

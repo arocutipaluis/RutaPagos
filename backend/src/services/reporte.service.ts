@@ -3,7 +3,7 @@ import { calcularResumenFinanciero } from '../domain/saldoCalculator.js';
 import { contratoRepository } from '../repositories/contrato.repository.js';
 import { metodoPagoRepository } from '../repositories/metodoPago.repository.js';
 import { pagoRepository } from '../repositories/pago.repository.js';
-import { limaDayRange, toLimaDateString } from '../utils/date.js';
+import { limaDayRange, parseOptionalDateRange, toLimaDateString } from '../utils/date.js';
 import { fromCents, round2, toCents } from '../utils/money.js';
 
 export interface FiltroReporteIngresos {
@@ -18,8 +18,7 @@ export class ReporteService {
    * RF-09: Reporte de ingresos por rango de fechas, método de pago y cliente (solo pagos vigentes).
    */
   async reporteIngresos(filtro: FiltroReporteIngresos) {
-    const desdeDate = filtro.desde ? limaDayRange(filtro.desde).start : undefined;
-    const hastaDate = filtro.hasta ? limaDayRange(filtro.hasta).end : undefined;
+    const { desdeDate, hastaDate } = parseOptionalDateRange(filtro.desde, filtro.hasta);
 
     const [metodos, pagos] = await Promise.all([
       metodoPagoRepository.findAll(false),

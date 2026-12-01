@@ -292,14 +292,22 @@ export class BackupService {
 
       const metricasRestauradas = await this.obtenerMetricasActuales();
 
+      // AUD-04: Verificar si actorId existe en la BD restaurada antes de insertar en bitácora (evita violación FK)
+      const actorExiste = await prismaAfter.usuario.findUnique({
+        where: { id: actorId },
+        select: { id: true }
+      });
+
       await bitacoraService.registrar({
-        usuarioId: actorId,
+        usuarioId: actorExiste ? actorId : null,
         accion: 'RESTAURAR_RESPALDO',
         entidad: 'Respaldo',
         entidadId: safeName,
         detalle: {
           archivoRestaurado: safeName,
           respaldoPreventivo: preRestoreName,
+          actorIdSolicitante: actorId,
+          actorPresenteEnRespaldo: Boolean(actorExiste),
           metricasRestauradas
         },
         ip
@@ -318,8 +326,12 @@ export class BackupService {
         fs.copyFileSync(preRestorePath, liveDbPath);
       }
       await reconnectPrisma();
+      if (env.NODE_ENV !== 'test') {
+        console.error('[BackupService.restaurarRespaldo]', err);
+      }
+      // AUD-04: Nunca filtrar detalles internos de Prisma ni rutas locales al cliente
       throw new AppError(
-        `No se pudo completar la restauración del respaldo: ${err instanceof Error ? err.message : 'Error desconocido'}`,
+        'No se pudo completar la restauración del respaldo. Se conservó la base de datos previa intacta.',
         500,
         'RESTORE_FAILED'
       );

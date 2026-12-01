@@ -4,9 +4,15 @@ import { AppError } from '../errors/AppError.js';
 import { contratoRepository } from '../repositories/contrato.repository.js';
 import { metodoPagoRepository } from '../repositories/metodoPago.repository.js';
 import { pagoRepository } from '../repositories/pago.repository.js';
-import { limaDayRange } from '../utils/date.js';
+import { parseOptionalDateRange } from '../utils/date.js';
 import { round2 } from '../utils/money.js';
 import { bitacoraService } from './bitacora.service.js';
+
+function normalizarNroOperacion(val?: string | null): string | null {
+  if (!val) return null;
+  const clean = val.trim().toUpperCase().replace(/\s+/g, '');
+  return clean.length > 0 ? clean : null;
+}
 
 export interface RegistrarPagoInput {
   contratoId: number;
@@ -55,7 +61,7 @@ export class PagoService {
   }
 
   async verificarNroOperacion(nroOperacion: string) {
-    const clean = nroOperacion.trim();
+    const clean = normalizarNroOperacion(nroOperacion);
     if (!clean) {
       return { repetido: false, coincidencias: [] };
     }
@@ -84,12 +90,13 @@ export class PagoService {
     soloVigentes?: boolean;
     tipo?: string;
   }) {
+    const { desdeDate, hastaDate } = parseOptionalDateRange(params.desde, params.hasta);
     return pagoRepository.findMany({
       contratoId: params.contratoId,
       clienteId: params.clienteId,
       metodoPagoId: params.metodoPagoId,
-      desde: params.desde ? limaDayRange(params.desde).start : undefined,
-      hasta: params.hasta ? limaDayRange(params.hasta).end : undefined,
+      desde: desdeDate,
+      hasta: hastaDate,
       soloVigentes: params.soloVigentes,
       tipo: params.tipo
     });
@@ -122,7 +129,7 @@ export class PagoService {
       throw new AppError('El método de pago seleccionado no está disponible.', 400, 'INVALID_PAYMENT_METHOD');
     }
 
-    const nroOperacion = input.nroOperacion?.trim() || null;
+    const nroOperacion = normalizarNroOperacion(input.nroOperacion);
     if (metodo.requiereNroOperacion && !nroOperacion) {
       throw new AppError(
         `El método "${metodo.nombre}" requiere ingresar el N.° de operación.`,
@@ -131,7 +138,7 @@ export class PagoService {
       );
     }
 
-    // RF-14: Verificar N.° de operación repetido
+    // RF-14: Verificar N.° de operación repetido (normalizado, case-insensitive - AUD-05)
     let coincidenciasOperacion: Awaited<ReturnType<typeof pagoRepository.findByNroOperacion>> = [];
     if (nroOperacion) {
       coincidenciasOperacion = await pagoRepository.findByNroOperacion(nroOperacion);
@@ -162,14 +169,13 @@ export class PagoService {
       throw new AppError('La fecha de pago ingresada no es válida.', 400, 'INVALID_DATE');
     }
 
-    const nextNum = (await pagoRepository.findLastId()) + 1;
-    const codigoConstancia = `CP-${String(nextNum).padStart(4, '0')}`;
-
     const prisma = getPrisma();
     const pagoCreado = await prisma.$transaction(async (tx) => {
-      const pago = await tx.pago.create({
+      // Código correlativo atómico usando el ID autoincremental dentro de la transacción (AUD-11)
+      const tempCode = `TMP-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const createdRaw = await tx.pago.create({
         data: {
-          codigoConstancia,
+          codigoConstancia: tempCode,
           contratoId: contrato.id,
           metodoPagoId: metodo.id,
           usuarioId: actorId,
@@ -178,7 +184,13 @@ export class PagoService {
           fechaPago,
           nroOperacion,
           observacion: input.observacion?.trim() || null
-        },
+        }
+      });
+
+      const codigoConstancia = `CP-${String(createdRaw.id).padStart(4, '0')}`;
+      const pago = await tx.pago.update({
+        where: { id: createdRaw.id },
+        data: { codigoConstancia },
         include: {
           metodoPago: true,
           usuario: { select: { id: true, username: true, nombreCompleto: true } }
@@ -285,10 +297,94 @@ export class PagoService {
       throw new AppError('Este pago ya fue anulado anteriormente.', 400, 'ALREADY_VOIDED');
     }
 
-    const anulado = await pagoRepository.anularLogicamente(pagoId, {
-      motivoAnulacion: motivoLimpio,
-      usuarioAnulacionId: actorId,
-      fechaAnulacion: new Date()
+    // AUD-02: Bloquear anulación de pago de garantía si la garantía ya fue devuelta
+    if (existente.tipo === 'garantia' && existente.garantia?.estado === 'DEVUELTA') {
+      throw new AppError(
+        'No se puede anular un pago de garantía que ya fue marcada como devuelta.',
+        409,
+        'GUARANTEE_ALREADY_RETURNED'
+      );
+    }
+
+    const fechaAnulacion = new Date();
+    const prisma = getPrisma();
+    const anulado = await prisma.$transaction(async (tx) => {
+      const updatedPago = await tx.pago.update({
+        where: { id: pagoId },
+        data: {
+          anulado: true,
+          motivoAnulacion: motivoLimpio,
+          usuarioAnulacionId: actorId,
+          fechaAnulacion
+        },
+        include: {
+          contrato: {
+            include: {
+              cliente: true,
+              vehiculo: true,
+              pagos: true,
+              penalidades: true,
+              garantias: true
+            }
+          },
+          metodoPago: true,
+          usuario: { select: { id: true, username: true, nombreCompleto: true, rol: true } },
+          usuarioAnulacion: { select: { id: true, username: true, nombreCompleto: true } },
+          garantia: true
+        }
+      });
+
+      // AUD-02: Sincronizar garantía asociada al pago anulado
+      if (existente.tipo === 'garantia' && existente.garantia) {
+        await tx.garantia.update({
+          where: { id: existente.garantia.id },
+          data: { estado: 'ANULADA' }
+        });
+      }
+
+      // AUD-02: Sincronizar penalidades asociadas al pago de penalidad anulado
+      if (existente.tipo === 'penalidad') {
+        const autoCreated = await tx.penalidad.findMany({
+          where: {
+            contratoId: existente.contratoId,
+            observacion: { contains: existente.codigoConstancia },
+            estado: { not: 'ANULADA' }
+          }
+        });
+        if (autoCreated.length > 0) {
+          await tx.penalidad.updateMany({
+            where: { id: { in: autoCreated.map((p) => p.id) } },
+            data: { estado: 'ANULADA' }
+          });
+        } else {
+          // Si existían penalidades marcadas PAGADA por este pago y el total de pagos de penalidad vigentes ya no las cubre, revertir a PENDIENTE
+          const pagosPenVigentes = await tx.pago.findMany({
+            where: { contratoId: existente.contratoId, tipo: 'penalidad', anulado: false },
+            select: { monto: true }
+          });
+          const totalPagadoPen = pagosPenVigentes.reduce((acc, p) => acc + p.monto, 0);
+          const penalidadesPagadas = await tx.penalidad.findMany({
+            where: { contratoId: existente.contratoId, estado: 'PAGADA' },
+            orderBy: { fechaRegistro: 'asc' }
+          });
+          let acumulado = 0;
+          const aRevertir: number[] = [];
+          for (const pen of penalidadesPagadas) {
+            acumulado += pen.monto;
+            if (acumulado > totalPagadoPen) {
+              aRevertir.push(pen.id);
+            }
+          }
+          if (aRevertir.length > 0) {
+            await tx.penalidad.updateMany({
+              where: { id: { in: aRevertir } },
+              data: { estado: 'PENDIENTE' }
+            });
+          }
+        }
+      }
+
+      return updatedPago;
     });
 
     // Recalcular saldo actualizado del contrato tras la anulación (RF-02, RF-10)
