@@ -38,14 +38,19 @@ export class AuthService {
     }
 
     const now = new Date();
+    let intentosActuales = user.intentosFallidos;
+    let estabaBloqueado = user.bloqueado;
+
     if (user.bloqueado) {
       if (user.bloqueadoHasta && user.bloqueadoHasta <= now) {
-        // Expiró el bloqueo temporal: restablecer antes de validar
+        // Expiró el bloqueo temporal: restablecer en BD y en memoria antes de validar (AUD-01)
         await usuarioRepository.updateLoginSecurity(user.id, {
           intentosFallidos: 0,
           bloqueado: false,
           bloqueadoHasta: null
         });
+        intentosActuales = 0;
+        estabaBloqueado = false;
       } else {
         await bitacoraService.registrar({
           usuarioId: user.id,
@@ -66,7 +71,7 @@ export class AuthService {
 
     const validPassword = await bcrypt.compare(password, user.passwordHash);
     if (!validPassword) {
-      const nuevosIntentos = user.intentosFallidos + 1;
+      const nuevosIntentos = intentosActuales + 1;
       const excedioLimite = nuevosIntentos >= env.MAX_LOGIN_ATTEMPTS;
       const bloqueadoHasta = excedioLimite
         ? new Date(now.getTime() + env.LOCKOUT_MINUTES * 60 * 1000)
@@ -106,7 +111,7 @@ export class AuthService {
     }
 
     // Login exitoso: restablecer contador de intentos fallidos
-    if (user.intentosFallidos > 0 || user.bloqueado) {
+    if (intentosActuales > 0 || estabaBloqueado) {
       await usuarioRepository.updateLoginSecurity(user.id, {
         intentosFallidos: 0,
         bloqueado: false,

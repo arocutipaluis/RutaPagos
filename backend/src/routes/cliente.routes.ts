@@ -21,7 +21,8 @@ const updateClienteSchema = z.object({
   nombresCompletos: z.string().trim().min(3).max(150).optional(),
   telefono: z.string().trim().min(6).max(25).optional(),
   licenciaConducir: z.string().trim().min(5).max(30).optional(),
-  correo: z.string().trim().email('Correo electrónico inválido').optional().or(z.literal('')).nullable()
+  correo: z.string().trim().email('Correo electrónico inválido').optional().or(z.literal('')).nullable(),
+  confirmarDuplicado: z.boolean().optional()
 });
 
 const router = Router();

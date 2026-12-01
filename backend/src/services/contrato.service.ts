@@ -94,11 +94,8 @@ export class ContratoService {
     }
 
     const montoAlquiler = calcularTotalAlquiler(dias, tarifaDiaria);
-    const nextNum = (await contratoRepository.findLastId()) + 1;
-    const codigo = `CT-${String(nextNum).padStart(4, '0')}`;
 
     const created = await contratoRepository.createWithVehicleLock({
-      codigo,
       clienteId: cliente.id,
       vehiculoId: vehiculo.id,
       usuarioId: actorId,

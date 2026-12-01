@@ -114,6 +114,7 @@ export class ClienteService {
       telefono?: string;
       licenciaConducir?: string;
       correo?: string | null;
+      confirmarDuplicado?: boolean;
     },
     actorId: number,
     ip: string
@@ -126,6 +127,26 @@ export class ClienteService {
     const tipoFinal = (input.tipoDocumento ?? existing.tipoDocumento) as 'DNI' | 'RUC';
     const nroFinal = (input.nroDocumento ?? existing.nroDocumento).trim();
     this.validarFormatoDocumento(tipoFinal, nroFinal);
+
+    // AUD-09: Verificar duplicado si cambió el número de documento
+    if (input.nroDocumento && nroFinal !== existing.nroDocumento) {
+      const otros = (await clienteRepository.findByDocumento(nroFinal)).filter((c) => c.id !== id);
+      if (otros.length > 0 && !input.confirmarDuplicado) {
+        throw new AppError(
+          `El ${tipoFinal} ${nroFinal} ya está registrado a nombre de ${otros[0].nombresCompletos}.`,
+          409,
+          'DUPLICATE_DOCUMENT',
+          {
+            clienteExistente: {
+              id: otros[0].id,
+              tipoDocumento: otros[0].tipoDocumento,
+              nroDocumento: otros[0].nroDocumento,
+              nombresCompletos: otros[0].nombresCompletos
+            }
+          }
+        );
+      }
+    }
 
     const updated = await clienteRepository.update(id, {
       ...(input.tipoDocumento ? { tipoDocumento: input.tipoDocumento } : {}),

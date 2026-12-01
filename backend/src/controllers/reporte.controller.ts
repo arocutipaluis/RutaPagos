@@ -1,7 +1,8 @@
 import type { NextFunction, Response } from 'express';
+import { bitacoraService } from '../services/bitacora.service.js';
 import { exportService } from '../services/export.service.js';
 import { reporteService, type FiltroReporteIngresos } from '../services/reporte.service.js';
-import type { AuthenticatedRequest } from '../types/auth.types.js';
+import { extractClientIp, type AuthenticatedRequest } from '../types/auth.types.js';
 
 function parseFiltrosReporte(query: AuthenticatedRequest['query']): FiltroReporteIngresos {
   const desde = typeof query.desde === 'string' && query.desde ? query.desde : undefined;
@@ -52,7 +53,16 @@ export class ReporteController {
 
   async exportarExcel(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { buffer, filename } = await exportService.exportarExcel(parseFiltrosReporte(req.query));
+      const filtros = parseFiltrosReporte(req.query);
+      const { buffer, filename } = await exportService.exportarExcel(filtros);
+      await bitacoraService.registrar({
+        usuarioId: req.user?.id ?? null,
+        accion: 'EXPORTAR_REPORTE_EXCEL',
+        entidad: 'Reporte',
+        entidadId: filename,
+        detalle: { formato: 'xlsx', filtros },
+        ip: extractClientIp(req)
+      });
       res.setHeader(
         'Content-Type',
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -66,7 +76,16 @@ export class ReporteController {
 
   async exportarPdf(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { buffer, filename } = await exportService.exportarPdf(parseFiltrosReporte(req.query));
+      const filtros = parseFiltrosReporte(req.query);
+      const { buffer, filename } = await exportService.exportarPdf(filtros);
+      await bitacoraService.registrar({
+        usuarioId: req.user?.id ?? null,
+        accion: 'EXPORTAR_REPORTE_PDF',
+        entidad: 'Reporte',
+        entidadId: filename,
+        detalle: { formato: 'pdf', filtros },
+        ip: extractClientIp(req)
+      });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.send(buffer);
