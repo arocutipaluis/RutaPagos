@@ -13,14 +13,7 @@ import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import type { Contrato, MetodoPago, Pago, ResumenFinanciero } from '../types/models';
-import { formatDateTimePE, formatSoles, todayInputDate } from '../utils/format';
-
-const TIPO_PAGO_LABELS: Record<string, string> = {
-  adelanto: 'Adelanto',
-  saldo: 'Saldo',
-  garantia: 'Garantía',
-  penalidad: 'Penalidad'
-};
+import { formatDateTimePE, formatSoles, TIPO_PAGO_LABELS, todayInputDate } from '../utils/format';
 
 interface OperacionCoincidencia {
   id: number;
@@ -72,6 +65,13 @@ export function RegistrarPagoPage() {
   const [motivoAnulacion, setMotivoAnulacion] = useState('');
   const [anulando, setAnulando] = useState(false);
   const [anulacionError, setAnulacionError] = useState<string | null>(null);
+
+  // Modal nuevo método de pago configurable (solo Administrador - AUD-08 / Riesgo #7)
+  const [showMetodoModal, setShowMetodoModal] = useState(false);
+  const [nuevoMetodoNombre, setNuevoMetodoNombre] = useState('');
+  const [nuevoMetodoReqOp, setNuevoMetodoReqOp] = useState(true);
+  const [creandoMetodo, setCreandoMetodo] = useState(false);
+  const [metodoError, setMetodoError] = useState<string | null>(null);
 
   const cargarDatos = useCallback(async () => {
     setLoading(true);
@@ -177,12 +177,14 @@ export function RegistrarPagoPage() {
 
     setSubmitting(true);
     try {
+      // AUD-07: si la fecha elegida es hoy, omitir fechaPago para registrar la hora real exacta en servidor
+      const esHoy = fechaPago === todayInputDate();
       const res = await api.pagos.registrar({
         contratoId: Number(contratoId),
         metodoPagoId: Number(metodoPagoId),
         tipo,
         monto: montoNumerico,
-        fechaPago: fechaPago ? `${fechaPago}T12:00:00-05:00` : undefined,
+        fechaPago: fechaPago && !esHoy ? `${fechaPago}T12:00:00-05:00` : undefined,
         nroOperacion: metodoSeleccionado?.requiereNroOperacion ? nroOperacion.trim() : undefined,
         observacion: observacion.trim() || undefined,
         confirmarOperacionRepetida
@@ -231,6 +233,40 @@ export function RegistrarPagoPage() {
     }
   };
 
+  const handleCrearMetodo = async (e: FormEvent) => {
+    e.preventDefault();
+    setMetodoError(null);
+    const nombre = nuevoMetodoNombre.trim();
+    if (nombre.length < 2) {
+      setMetodoError('Ingresa el nombre del método de pago (ej. Izipay o Bim).');
+      return;
+    }
+    const codigo = nombre
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+
+    setCreandoMetodo(true);
+    try {
+      const created = await api.pagos.crearMetodo({
+        codigo,
+        nombre,
+        requiereNroOperacion: nuevoMetodoReqOp
+      });
+      setShowMetodoModal(false);
+      setNuevoMetodoNombre('');
+      setNuevoMetodoReqOp(true);
+      await cargarDatos();
+      setMetodoPagoId(String(created.data.id));
+    } catch (err) {
+      setMetodoError(err instanceof ApiError ? err.message : 'No se pudo agregar el método de pago.');
+    } finally {
+      setCreandoMetodo(false);
+    }
+  };
+
   return (
     <div>
       <header className="page-header">
@@ -241,6 +277,19 @@ export function RegistrarPagoPage() {
           </p>
         </div>
         <div className="page-header__actions">
+          {isAdmin && (
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => {
+                setShowMetodoModal(true);
+                setMetodoError(null);
+              }}
+            >
+              <PlusCircle size={15} aria-hidden="true" />
+              <span>Nuevo método</span>
+            </button>
+          )}
           <button type="button" className="btn btn--ghost" onClick={() => void cargarDatos()}>
             <RefreshCw size={15} aria-hidden="true" />
             <span>Actualizar</span>
@@ -465,6 +514,7 @@ export function RegistrarPagoPage() {
                     <input
                       id="pago-fecha"
                       type="date"
+                      max={todayInputDate()}
                       className="input input--mono"
                       value={fechaPago}
                       onChange={(e) => setFechaPago(e.target.value)}
@@ -745,6 +795,63 @@ export function RegistrarPagoPage() {
                 <button type="submit" className="btn btn--danger" disabled={anulando}>
                   <Ban size={15} aria-hidden="true" />
                   <span>{anulando ? 'Anulando…' : 'Confirmar anulación'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal nuevo método de pago configurable (Admin - AUD-08) */}
+      {showMetodoModal && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="nuevo-metodo-title">
+          <div className="modal-box">
+            <div className="modal-box__header">
+              <h2 id="nuevo-metodo-title">Agregar método de pago</h2>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                aria-label="Cerrar diálogo"
+                onClick={() => setShowMetodoModal(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            {metodoError && (
+              <div className="alert alert--error" role="alert">
+                <AlertTriangle size={18} aria-hidden="true" />
+                <span>{metodoError}</span>
+              </div>
+            )}
+            <form onSubmit={handleCrearMetodo}>
+              <div className="field" style={{ marginBottom: 'var(--space-md)' }}>
+                <label htmlFor="metodo-nombre" className="field__label">
+                  Nombre del método <span className="field__req">*</span>
+                </label>
+                <input
+                  id="metodo-nombre"
+                  type="text"
+                  className="input"
+                  placeholder="ej. Izipay QR o Billetera Bim"
+                  value={nuevoMetodoNombre}
+                  onChange={(e) => setNuevoMetodoNombre(e.target.value)}
+                  required
+                />
+              </div>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={nuevoMetodoReqOp}
+                  onChange={(e) => setNuevoMetodoReqOp(e.target.checked)}
+                />
+                <span>Exigir N.° de operación y validar duplicados (RF-14).</span>
+              </label>
+              <div className="btn-row" style={{ marginTop: 'var(--space-md)', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn--ghost" onClick={() => setShowMetodoModal(false)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn--primary" disabled={creandoMetodo}>
+                  <span>{creandoMetodo ? 'Guardando…' : 'Guardar método'}</span>
                 </button>
               </div>
             </form>

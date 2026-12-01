@@ -14,7 +14,7 @@ import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import type { Cliente, Contrato, Vehiculo } from '../types/models';
-import { formatDatePE, formatDateTimePE, formatSoles, todayInputDate } from '../utils/format';
+import { formatDatePE, formatDateTimePE, formatSoles, TIPO_PAGO_LABELS, todayInputDate } from '../utils/format';
 
 function addDays(dateStr: string, days: number): string {
   const d = new Date(`${dateStr}T12:00:00`);
@@ -475,7 +475,7 @@ export function ContratosPage() {
                         key={c.id}
                         className={selectedId === c.id ? 'row--highlight' : undefined}
                       >
-                        <td data-label="Código" className="mono">
+                        <td data-label="Código" className="mono nowrap">
                           {c.codigo}
                         </td>
                         <td data-label="Cliente">{c.cliente.nombresCompletos}</td>
@@ -615,6 +615,11 @@ export function ContratosPage() {
                                 <RotateCcw size={14} aria-hidden="true" />
                                 <span>Devolver garantía</span>
                               </button>
+                            ) : g.estado === 'ANULADA' ? (
+                              <span className="status status--error">
+                                <Ban size={14} aria-hidden="true" />
+                                <span>Anulada</span>
+                              </span>
                             ) : (
                               <span className="status status--ok">
                                 <ShieldCheck size={14} aria-hidden="true" />
@@ -754,11 +759,11 @@ export function ContratosPage() {
                       <tbody>
                         {selectedContract.pagos.map((p) => (
                           <tr key={p.id} className={p.anulado ? 'row--voided' : undefined}>
-                            <td data-label="Constancia" className="mono">
+                            <td data-label="Constancia" className="mono nowrap">
                               {p.codigoConstancia}
                             </td>
                             <td data-label="Fecha">{formatDateTimePE(p.fechaPago)}</td>
-                            <td data-label="Tipo">{p.tipo}</td>
+                            <td data-label="Tipo">{TIPO_PAGO_LABELS[p.tipo] || p.tipo}</td>
                             <td data-label="Método">{p.metodoPago.nombre}</td>
                             <td data-label="N.° operación" className="mono">
                               {p.nroOperacion || '—'}

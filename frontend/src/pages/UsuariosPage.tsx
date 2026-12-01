@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, Unlock, UserPlus } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, KeyRound, Lock, Unlock, UserPlus, X } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
+import { useAuth } from '../context/AuthContext';
 import type { RolUsuario, Usuario } from '../types/models';
 
 export function UsuariosPage() {
+  const { user: currentUser } = useAuth();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +17,41 @@ export function UsuariosPage() {
   const [password, setPassword] = useState('');
   const [rol, setRol] = useState<RolUsuario>('OPERADOR');
   const [saving, setSaving] = useState(false);
+
+  // Modal editar nombre / restablecer contraseña (AUD-08)
+  const [editUser, setEditUser] = useState<Usuario | null>(null);
+  const [editNombre, setEditNombre] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const abrirEdicionUser = (u: Usuario) => {
+    setEditUser(u);
+    setEditNombre(u.nombreCompleto);
+    setEditPassword('');
+  };
+
+  const handleGuardarEdicionUser = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editUser) return;
+    setError(null);
+    setSavingEdit(true);
+    try {
+      await api.usuarios.actualizar(editUser.id, {
+        nombreCompleto: editNombre.trim(),
+        ...(editPassword ? { password: editPassword } : {})
+      });
+      setNotice(
+        `Usuario ${editUser.username} actualizado${editPassword ? ' con nueva contraseña' : ''}.`
+      );
+      setEditUser(null);
+      setEditPassword('');
+      await cargar();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo actualizar el usuario.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -152,33 +189,47 @@ export function UsuariosPage() {
                           <button
                             type="button"
                             className="btn btn--sm btn--ghost"
-                            onClick={() =>
-                              void handleActualizar(
-                                u,
-                                { activo: !u.activo },
-                                u.activo
-                                  ? `Usuario ${u.username} desactivado (acceso revocado).`
-                                  : `Usuario ${u.username} activado nuevamente.`
-                              )
-                            }
+                            onClick={() => abrirEdicionUser(u)}
                           >
-                            {u.activo ? 'Desactivar' : 'Activar'}
+                            <KeyRound size={14} aria-hidden="true" />
+                            <span>Editar</span>
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn--sm btn--ghost"
-                            onClick={() => {
-                              const nextRole: RolUsuario =
-                                u.rol === 'ADMINISTRADOR' ? 'OPERADOR' : 'ADMINISTRADOR';
-                              void handleActualizar(
-                                u,
-                                { rol: nextRole },
-                                `Rol de ${u.username} actualizado a ${nextRole}.`
-                              );
-                            }}
-                          >
-                            Hacer {u.rol === 'ADMINISTRADOR' ? 'Operador' : 'Admin'}
-                          </button>
+                          {u.id === currentUser?.id ? (
+                            <span className="text-muted">Sesión actual</span>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn--sm btn--ghost"
+                                onClick={() =>
+                                  void handleActualizar(
+                                    u,
+                                    { activo: !u.activo },
+                                    u.activo
+                                      ? `Usuario ${u.username} desactivado (acceso revocado).`
+                                      : `Usuario ${u.username} activado nuevamente.`
+                                  )
+                                }
+                              >
+                                {u.activo ? 'Desactivar' : 'Activar'}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--sm btn--ghost"
+                                onClick={() => {
+                                  const nextRole: RolUsuario =
+                                    u.rol === 'ADMINISTRADOR' ? 'OPERADOR' : 'ADMINISTRADOR';
+                                  void handleActualizar(
+                                    u,
+                                    { rol: nextRole },
+                                    `Rol de ${u.username} actualizado a ${nextRole}.`
+                                  );
+                                }}
+                              >
+                                Hacer {u.rol === 'ADMINISTRADOR' ? 'Operador' : 'Admin'}
+                              </button>
+                            </>
+                          )}
                           {u.bloqueado && (
                             <button
                               type="button"
@@ -282,6 +333,63 @@ export function UsuariosPage() {
           </form>
         </section>
       </div>
+
+      {editUser && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-usr-title">
+          <div className="modal-box">
+            <div className="modal-box__header">
+              <h2 id="edit-usr-title">Editar usuario {editUser.username}</h2>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                aria-label="Cerrar"
+                onClick={() => setEditUser(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleGuardarEdicionUser}>
+              <div className="form-grid">
+                <div className="field form-span-full">
+                  <label htmlFor="ed-usr-nom" className="field__label">
+                    Nombre completo <span className="field__req">*</span>
+                  </label>
+                  <input
+                    id="ed-usr-nom"
+                    type="text"
+                    className="input"
+                    value={editNombre}
+                    onChange={(e) => setEditNombre(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field form-span-full">
+                  <label htmlFor="ed-usr-pass" className="field__label">
+                    Nueva contraseña (dejar vacío para mantener la actual)
+                  </label>
+                  <input
+                    id="ed-usr-pass"
+                    type="password"
+                    className="input"
+                    minLength={8}
+                    placeholder="Mínimo 8 caracteres"
+                    value={editPassword}
+                    onChange={(e) => setEditPassword(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="btn-row" style={{ marginTop: 'var(--space-md)', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn--ghost" onClick={() => setEditUser(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn--primary" disabled={savingEdit}>
+                  <span>{savingEdit ? 'Guardando…' : 'Guardar cambios'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

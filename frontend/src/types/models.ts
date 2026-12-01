@@ -87,7 +87,7 @@ export interface Garantia {
   id: number;
   contratoId: number;
   monto: number;
-  estado: 'RETENIDA' | 'DEVUELTA';
+  estado: 'RETENIDA' | 'DEVUELTA' | 'ANULADA';
   fechaRetencion: string;
   fechaDevolucion: string | null;
   observacionDevolucion: string | null;
@@ -148,6 +148,8 @@ export interface ResumenCierreDia {
   alertaDiferencia: boolean;
   cantidadPagosVigentes: number;
   cantidadPagosAnulados: number;
+  cierresPreviosDelDia?: number;
+  yaExisteCierreFecha?: boolean;
   pagosDelDia: Pago[];
 }
 
