@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, Car, CheckCircle2, Plus, Wrench } from 'lucide-react';
+import { AlertTriangle, Car, CheckCircle2, Pencil, Plus, Wrench, X } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
@@ -23,6 +23,43 @@ export function VehiculosPage() {
   const [color, setColor] = useState('');
   const [tarifaDiaria, setTarifaDiaria] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Modal edición de tarifa y datos de vehículo (AUD-08)
+  const [editVeh, setEditVeh] = useState<Vehiculo | null>(null);
+  const [editTarifa, setEditTarifa] = useState('');
+  const [editColor, setEditColor] = useState('');
+  const [editEstado, setEditEstado] = useState<Vehiculo['estado']>('DISPONIBLE');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const abrirEdicionVeh = (v: Vehiculo) => {
+    setEditVeh(v);
+    setEditTarifa(String(v.tarifaDiaria));
+    setEditColor(v.color || '');
+    setEditEstado(v.estado);
+  };
+
+  const handleGuardarEdicionVeh = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editVeh) return;
+    setError(null);
+    setSavingEdit(true);
+    try {
+      const res = await api.vehiculos.actualizar(editVeh.id, {
+        tarifaDiaria: Number(editTarifa),
+        color: editColor.trim() || null,
+        estado: editEstado
+      });
+      setNotice(
+        `Vehículo ${res.data.placa} actualizado (tarifa ${formatSoles(res.data.tarifaDiaria)}/día, ${res.data.estado}).`
+      );
+      setEditVeh(null);
+      await cargar();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo actualizar el vehículo.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -205,6 +242,14 @@ export function VehiculosPage() {
                     {isAdmin && (
                       <td data-label="Gestión">
                         <div className="btn-row">
+                          <button
+                            type="button"
+                            className="btn btn--sm btn--ghost"
+                            onClick={() => abrirEdicionVeh(v)}
+                          >
+                            <Pencil size={14} aria-hidden="true" />
+                            <span>Editar</span>
+                          </button>
                           {v.estado !== 'DISPONIBLE' && (
                             <button
                               type="button"
@@ -334,6 +379,78 @@ export function VehiculosPage() {
             </div>
           </form>
         </section>
+      )}
+
+      {editVeh && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-veh-title">
+          <div className="modal-box">
+            <div className="modal-box__header">
+              <h2 id="edit-veh-title">Editar vehículo {editVeh.placa}</h2>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                aria-label="Cerrar"
+                onClick={() => setEditVeh(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleGuardarEdicionVeh}>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="ed-veh-tarifa" className="field__label">
+                    Tarifa diaria (S/) <span className="field__req">*</span>
+                  </label>
+                  <input
+                    id="ed-veh-tarifa"
+                    type="number"
+                    step="0.01"
+                    min="1"
+                    className="input input--mono"
+                    value={editTarifa}
+                    onChange={(e) => setEditTarifa(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="ed-veh-estado" className="field__label">
+                    Estado
+                  </label>
+                  <select
+                    id="ed-veh-estado"
+                    className="select"
+                    value={editEstado}
+                    onChange={(e) => setEditEstado(e.target.value as Vehiculo['estado'])}
+                  >
+                    <option value="DISPONIBLE">Disponible</option>
+                    <option value="ALQUILADO">Alquilado</option>
+                    <option value="MANTENIMIENTO">Mantenimiento</option>
+                  </select>
+                </div>
+                <div className="field form-span-full">
+                  <label htmlFor="ed-veh-color" className="field__label">
+                    Color
+                  </label>
+                  <input
+                    id="ed-veh-color"
+                    type="text"
+                    className="input"
+                    value={editColor}
+                    onChange={(e) => setEditColor(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="btn-row" style={{ marginTop: 'var(--space-md)', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn--ghost" onClick={() => setEditVeh(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn--primary" disabled={savingEdit}>
+                  <span>{savingEdit ? 'Guardando…' : 'Guardar cambios'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -675,6 +675,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.nowrap {
+  white-space: nowrap;
+}
+
 .text-error {
   color: var(--color-error);
   font-weight: 600;
@@ -1015,6 +1019,16 @@
     padding: var(--space-2xs) 0;
     border-bottom: none;
     text-align: right;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    min-width: 0;
+  }
+
+  .data-table--responsive td > div {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .data-table--responsive td::before {

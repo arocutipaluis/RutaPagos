@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, CheckCircle2, ShieldAlert, UserPlus } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Pencil, ShieldAlert, UserPlus, X } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import type { Cliente } from '../types/models';
@@ -23,6 +23,52 @@ export function ClientesPage() {
   const [duplicadoEncontrado, setDuplicadoEncontrado] = useState<Cliente | null>(null);
   const [confirmarDuplicado, setConfirmarDuplicado] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Modal edición de cliente (AUD-08)
+  const [editando, setEditando] = useState<Cliente | null>(null);
+  const [editTipoDoc, setEditTipoDoc] = useState<'DNI' | 'RUC'>('DNI');
+  const [editNroDoc, setEditNroDoc] = useState('');
+  const [editNombres, setEditNombres] = useState('');
+  const [editTelefono, setEditTelefono] = useState('');
+  const [editLicencia, setEditLicencia] = useState('');
+  const [editCorreo, setEditCorreo] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const abrirEdicion = (c: Cliente) => {
+    setEditando(c);
+    setEditTipoDoc(c.tipoDocumento);
+    setEditNroDoc(c.nroDocumento);
+    setEditNombres(c.nombresCompletos);
+    setEditTelefono(c.telefono);
+    setEditLicencia(c.licenciaConducir);
+    setEditCorreo(c.correo || '');
+    setEditError(null);
+  };
+
+  const handleGuardarEdicion = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editando) return;
+    setEditError(null);
+    setSavingEdit(true);
+    try {
+      const res = await api.clientes.actualizar(editando.id, {
+        tipoDocumento: editTipoDoc,
+        nroDocumento: editNroDoc.trim(),
+        nombresCompletos: editNombres.trim(),
+        telefono: editTelefono.trim(),
+        licenciaConducir: editLicencia.trim(),
+        correo: editCorreo.trim() || null
+      });
+      setNotice(`Datos de ${res.data.nombresCompletos} actualizados correctamente.`);
+      setEditando(null);
+      await cargar();
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : 'No se pudo actualizar el cliente.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -179,30 +225,38 @@ export function ClientesPage() {
                 <thead>
                   <tr>
                     <th>Documento</th>
-                    <th>Nombres / Razón social</th>
-                    <th>Teléfono</th>
-                    <th>Licencia</th>
+                    <th>Cliente</th>
+                    <th>Contacto y licencia</th>
                     <th className="num">Contratos</th>
+                    <th>Acción</th>
                   </tr>
                 </thead>
                 <tbody>
                   {clientes.map((c) => (
                     <tr key={c.id}>
-                      <td data-label="Documento" className="mono">
+                      <td data-label="Documento" className="mono nowrap">
                         {c.tipoDocumento} {c.nroDocumento}
                       </td>
-                      <td data-label="Nombre">
+                      <td data-label="Cliente">
                         <div>{c.nombresCompletos}</div>
                         {c.correo && <div className="text-muted">{c.correo}</div>}
                       </td>
-                      <td data-label="Teléfono" className="mono">
-                        {c.telefono}
-                      </td>
-                      <td data-label="Licencia" className="mono">
-                        {c.licenciaConducir}
+                      <td data-label="Contacto y licencia" className="mono">
+                        <div>{c.telefono}</div>
+                        <div className="text-muted">Lic. {c.licenciaConducir}</div>
                       </td>
                       <td data-label="Contratos" className="num">
                         {c._count?.contratos ?? 0}
+                      </td>
+                      <td data-label="Acción">
+                        <button
+                          type="button"
+                          className="btn btn--sm btn--ghost"
+                          onClick={() => abrirEdicion(c)}
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                          <span>Editar</span>
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -367,6 +421,122 @@ export function ClientesPage() {
           </form>
         </section>
       </div>
+
+      {/* Modal edición de cliente (AUD-08) */}
+      {editando && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-cli-title">
+          <div className="modal-box">
+            <div className="modal-box__header">
+              <h2 id="edit-cli-title">Editar cliente</h2>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                aria-label="Cerrar"
+                onClick={() => setEditando(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            {editError && (
+              <div className="alert alert--error" role="alert">
+                <AlertTriangle size={18} aria-hidden="true" />
+                <span>{editError}</span>
+              </div>
+            )}
+            <form onSubmit={handleGuardarEdicion}>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="ed-cli-tipo" className="field__label">
+                    Tipo documento
+                  </label>
+                  <select
+                    id="ed-cli-tipo"
+                    className="select"
+                    value={editTipoDoc}
+                    onChange={(e) => setEditTipoDoc(e.target.value as 'DNI' | 'RUC')}
+                  >
+                    <option value="DNI">DNI</option>
+                    <option value="RUC">RUC</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="ed-cli-nro" className="field__label">
+                    N.° documento
+                  </label>
+                  <input
+                    id="ed-cli-nro"
+                    type="text"
+                    className="input input--mono"
+                    maxLength={editTipoDoc === 'DNI' ? 8 : 11}
+                    value={editNroDoc}
+                    onChange={(e) => setEditNroDoc(e.target.value.replace(/\D/g, ''))}
+                    required
+                  />
+                </div>
+                <div className="field form-span-full">
+                  <label htmlFor="ed-cli-nom" className="field__label">
+                    Nombres completos o razón social
+                  </label>
+                  <input
+                    id="ed-cli-nom"
+                    type="text"
+                    className="input"
+                    value={editNombres}
+                    onChange={(e) => setEditNombres(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="ed-cli-tel" className="field__label">
+                    Teléfono
+                  </label>
+                  <input
+                    id="ed-cli-tel"
+                    type="tel"
+                    className="input input--mono"
+                    value={editTelefono}
+                    onChange={(e) => setEditTelefono(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="ed-cli-lic" className="field__label">
+                    Licencia
+                  </label>
+                  <input
+                    id="ed-cli-lic"
+                    type="text"
+                    className="input input--mono"
+                    value={editLicencia}
+                    onChange={(e) => setEditLicencia(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field form-span-full">
+                  <label htmlFor="ed-cli-mail" className="field__label">
+                    Correo electrónico
+                  </label>
+                  <input
+                    id="ed-cli-mail"
+                    type="email"
+                    className="input"
+                    value={editCorreo}
+                    onChange={(e) => setEditCorreo(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="btn-row" style={{ marginTop: 'var(--space-md)', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn--ghost" onClick={() => setEditando(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn--primary" disabled={savingEdit}>
+                  <span>{savingEdit ? 'Guardando…' : 'Guardar cambios'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -213,24 +213,24 @@ export function ReportesPage() {
         <>
           <section className="stat-strip" aria-label="Totales del reporte">
             <div className="stat-item">
-              <span className="stat-item__label">Ingresos del período</span>
+              <span className="stat-item__label">Ingresos alquiler y penalidades</span>
               <span className="stat-item__value stat-item__value--accent">
-                {formatSoles(ingresos.totalIngresos)}
+                {formatSoles(ingresos.totalAlquilerYPenalidades)}
               </span>
             </div>
             <div className="stat-item">
-              <span className="stat-item__label">Pagos vigentes</span>
-              <span className="stat-item__value">{ingresos.cantidadPagos}</span>
+              <span className="stat-item__label">Garantías recibidas</span>
+              <span className="stat-item__value">{formatSoles(ingresos.totalGarantiasRecibidas)}</span>
             </div>
             <div className="stat-item">
-              <span className="stat-item__label">Saldo pendiente</span>
+              <span className="stat-item__label">Saldo pendiente ({saldos.cantidadContratosConSaldo})</span>
               <span className="stat-item__value stat-item__value--error">
                 {formatSoles(saldos.totalPorCobrar)}
               </span>
             </div>
             <div className="stat-item">
-              <span className="stat-item__label">Contratos con deuda</span>
-              <span className="stat-item__value">{saldos.cantidadContratosConSaldo}</span>
+              <span className="stat-item__label">Total cobrado ({ingresos.cantidadPagos} pagos)</span>
+              <span className="stat-item__value">{formatSoles(ingresos.totalIngresos)}</span>
             </div>
           </section>
 
