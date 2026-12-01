@@ -224,29 +224,28 @@ export function ClientesPage() {
               <table className="data-table data-table--responsive">
                 <thead>
                   <tr>
-                    <th>Documento</th>
                     <th>Cliente</th>
+                    <th>Documento</th>
                     <th>Contacto y licencia</th>
-                    <th className="num">Contratos</th>
                     <th>Acción</th>
                   </tr>
                 </thead>
                 <tbody>
                   {clientes.map((c) => (
                     <tr key={c.id}>
-                      <td data-label="Documento" className="mono nowrap">
-                        {c.tipoDocumento} {c.nroDocumento}
-                      </td>
                       <td data-label="Cliente">
                         <div>{c.nombresCompletos}</div>
                         {c.correo && <div className="text-muted">{c.correo}</div>}
                       </td>
+                      <td data-label="Documento" className="mono nowrap">
+                        <div>
+                          {c.tipoDocumento} {c.nroDocumento}
+                        </div>
+                        <div className="text-muted">{c._count?.contratos ?? 0} contrato(s)</div>
+                      </td>
                       <td data-label="Contacto y licencia" className="mono">
                         <div>{c.telefono}</div>
                         <div className="text-muted">Lic. {c.licenciaConducir}</div>
-                      </td>
-                      <td data-label="Contratos" className="num">
-                        {c._count?.contratos ?? 0}
                       </td>
                       <td data-label="Acción">
                         <button

@@ -5,7 +5,7 @@ Aplicación web responsive para la gestión operativa y financiera de **Ruta Sur
 - **Universidad**: Universidad Nacional de Moquegua (UNAM) — Ingeniería de Sistemas e Informática
 - **Curso**: Ingeniería de Software — Dr. Ruso Alexander Morales Gonzales
 - **Desarrollador**: Luis Arocutipa (`arocutipaluis`)
-- **Versión actual**: `v1.0.0`
+- **Versión actual**: `v1.1.0` (auditada y endurecida)
 - **Cobertura**: **17/17 Requisitos Funcionales (`RF-01` a `RF-17`)**, **10/10 Requisitos No Funcionales (`RNF-01` a `RNF-10`)**, **16/16 Casos de Uso (`CU01` a `CU16`)** y **4 Prototipos (`P1`–`P4`)**.
 
 ---
@@ -180,18 +180,22 @@ Ejecutar toda la suite automatizada (unitaria + integración sobre BD SQLite ais
 npm test
 ```
 
-### Cobertura verificada (`21/21` pruebas aprobadas)
+### Cobertura verificada (`28/28` pruebas aprobadas)
 - **Pruebas unitarias (`SaldoCalculator` y `CierreCajaCalculator`)**: cálculo `días × tarifa`, recálculo de saldos tras pagos y anulaciones lógicas, separación de garantías retenidas/devueltas, suma de penalidades, precisión decimal en centavos, días de antigüedad de deuda y diferencias positivas/negativas en cierre de caja.
 - **Pruebas de integración HTTP (`Supertest` + Prisma + SQLite)**:
-  - Bloqueo automático al 5.° intento fallido de login (`423 ACCOUNT_LOCKED`).
+  - Bloqueo automático al 5.° intento fallido de login (`423 ACCOUNT_LOCKED`) y reinicio exacto del contador tras expirar el bloqueo temporal (`AUD-01`).
   - Creación y desactivación inmediata de Operador (`403 ACCOUNT_INACTIVE`).
   - RBAC estricto (`403 Forbidden` al Operador en anulación, reportes, exportaciones, usuarios, bitácora y respaldos).
-  - Consentimiento obligatorio Ley N.° 29733 y alerta de DNI duplicado (`409`).
-  - Alerta y bloqueo por defecto de N.° de operación repetido (`409`).
-  - Casos esquina: montos negativos/cero, fechas invertidas, Yape sin N.° de operación, motivo de anulación vacío.
-  - Emisión binaria verificada de constancia PDF (`%PDF-`), reporte Excel (`PK`) y reporte PDF (`%PDF-`).
-  - Ciclo real de **Respaldo -> Verificación SHA-256 -> Mutación -> Restauración** comprobando coincidencia exacta de registros y totales.
-- **Verificación en navegador real**: comprobado a `1366×768` (escritorio) y `360×740` (móvil) con **0 errores de consola**, **0 px de desborde horizontal** (`scrollWidth <= innerWidth`), navegación RBAC diferenciada y linter visual Hallmark (`0 FAIL`, `0 REFLEX`).
+  - Consentimiento obligatorio Ley N.° 29733 y alerta de DNI duplicado en alta y edición (`409`, `AUD-09`).
+  - Alerta y bloqueo por defecto de N.° de operación repetido insensible a mayúsculas y espacios (`409`, `AUD-05`).
+  - Sincronización transaccional al anular pagos de tipo garantía/penalidad (`AUD-02`) y al reactivar contratos (`AUD-03`).
+  - Validación estricta de fechas y rangos en filtros de reportes, pagos y bitácora (`400`, `AUD-06`).
+  - Emisión binaria verificada de constancia PDF (`%PDF-`), reporte Excel (`PK`) y reporte PDF (`%PDF-`), registrando exportaciones en bitácora (`AUD-14`).
+  - Ciclo real de **Respaldo -> Verificación SHA-256 -> Mutación -> Restauración** (incluso desde un Administrador creado después del respaldo, sin errores FK ni fuga de detalles internos, `AUD-04`).
+- **Verificación en navegador real**: comprobado a `1366×768` (escritorio) y `360×740` (móvil) con **0 errores de consola**, **0 px de desborde horizontal** (`scrollWidth <= innerWidth`), modales de edición completos (clientes, vehículos, usuarios, métodos de pago), navegación RBAC diferenciada, **HTTPS TLS 1.3** probado en vivo y linter visual Hallmark (`0 FAIL`, `0 REFLEX`).
+
+### Triaje de Dependencias (`npm audit --omit=dev`)
+Se auditó el árbol de producción: las alertas transitivas reportadas por npm corresponden a `deepmerge-ts`/`effect` (solo CLI de desarrollo `@prisma/config` en Prisma 6), `uuid` en `exceljs`/`node-cron` (no se usan métodos `v3/v5/v6` con buffers externos) y `zod@3.x` (mitigado mediante límites `.max()` estrictos en todos los esquemas de entrada y `express.json({ limit: '2mb' })`). No se ejecuta `npm audit fix --force` para preservar la estabilidad de Prisma 6 y ExcelJS 4.
 
 ---
 
@@ -200,4 +204,5 @@ npm test
 - `v0.1.0`: Estructura monorepo, esquema relacional Prisma (12 tablas), migración inicial y semilla Ruta Sur (`feature/setup-bd-prisma`).
 - `v0.2.0`: Autenticación JWT, bloqueo tras 5 intentos, RBAC, usuarios, bitácora base, clientes (Ley N.° 29733), vehículos, contratos y motor de saldos (`feature/auth-rbac-usuarios`, `feature/clientes-vehiculos-contratos`).
 - `v0.3.0`: Pagos, anti-duplicado N.° de operación, anulación lógica, garantías/penalidades, constancia PDF, cierre de caja diario y reportes Excel/PDF (`feature/pagos-saldos-garantias`, `feature/cierre-caja-reportes-export`).
-- `v1.0.0`: Bitácora API, respaldos/restauración (30 días), HTTPS TLS 1.2+, interfaz web responsive tema Cobalt (`>= 360px`), suite de 21 pruebas, ajustes visuales responsive (`fix/ui-responsive-polish`) y documentación final (`docs/readme-arquitectura-v1`).
+- `v1.0.0`: Bitácora API, respaldos/restauración (30 días), HTTPS TLS 1.2+, interfaz web responsive tema Cobalt (`>= 360px`), suite de 21 pruebas, ajustes visuales responsive (`fix/ui-responsive-polish`) y documentación inicial (`docs/readme-arquitectura-v1`).
+- `v1.1.0`: Remediación completa de los 17 hallazgos de auditoría de sistemas (`fix/auditoria-backend-integridad`, `fix/auditoria-ui-edicion-ux`, `test/auditoria-regresion`): reinicio de contador tras bloqueo expirado, sincronización transaccional al anular garantías/penalidades y reactivar contratos, restauración segura sin fuga de errores Prisma, N.° operación case-insensitive, validación 400 de fechas, códigos correlativos atómicos, edición UI completa (clientes, vehículos, usuarios, métodos de pago), hora real de pago, desglose de reportes y 28/28 pruebas automatizadas aprobadas.
