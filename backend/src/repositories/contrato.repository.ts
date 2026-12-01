@@ -70,7 +70,6 @@ export class ContratoRepository {
   }
 
   async createWithVehicleLock(data: {
-    codigo: string;
     clienteId: number;
     vehiculoId: number;
     usuarioId: number;
@@ -88,11 +87,20 @@ export class ContratoRepository {
         data: { estado: 'ALQUILADO' }
       });
 
-      return tx.contrato.create({
+      // Código correlativo generado atómicamente usando el ID autoincremental dentro de la transacción (AUD-11)
+      const tempCodigo = `TMP-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const created = await tx.contrato.create({
         data: {
           ...data,
+          codigo: tempCodigo,
           estado: 'VIGENTE'
-        },
+        }
+      });
+
+      const codigoFinal = `CT-${String(created.id).padStart(4, '0')}`;
+      return tx.contrato.update({
+        where: { id: created.id },
+        data: { codigo: codigoFinal },
         include: contratoFullInclude
       });
     });
@@ -111,6 +119,12 @@ export class ContratoRepository {
         await tx.vehiculo.update({
           where: { id: vehiculoId },
           data: { estado: 'DISPONIBLE' }
+        });
+      } else if (nuevoEstado === 'VIGENTE') {
+        // Sincronizar vehículo al reactivar contrato (AUD-03)
+        await tx.vehiculo.update({
+          where: { id: vehiculoId },
+          data: { estado: 'ALQUILADO' }
         });
       }
 

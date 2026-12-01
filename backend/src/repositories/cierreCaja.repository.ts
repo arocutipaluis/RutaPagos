@@ -39,6 +39,10 @@ export class CierreCajaRepository {
     });
   }
 
+  async countByFecha(fecha: string): Promise<number> {
+    return getPrisma().cierreCaja.count({ where: { fecha } });
+  }
+
   async findMany(limit = 30) {
     return getPrisma().cierreCaja.findMany({
       orderBy: [{ fecha: 'desc' }, { createdAt: 'desc' }],

@@ -520,4 +520,164 @@ describe('RutaPagos API — Suite de Integración y Auditoría (RF-01 a RF-17, R
       expectedTotals.totalPagosVigentes
     );
   });
+
+  // =========================================================================
+  // Pruebas de regresión de auditoría (AUD-01 .. AUD-15)
+  // =========================================================================
+
+  it('AUD-01: cuenta con bloqueo temporal expirado reinicia contador y da 5 intentos nuevos', async () => {
+    const expiredHash = await bcrypt.hash('ExpiredPass2026!', 4);
+    await getPrisma().usuario.create({
+      data: {
+        username: 'expired_lock_test',
+        nombreCompleto: 'Bloqueo Expirado',
+        passwordHash: expiredHash,
+        rol: 'OPERADOR',
+        activo: true,
+        intentosFallidos: 5,
+        bloqueado: true,
+        bloqueadoHasta: new Date(Date.now() - 60_000)
+      }
+    });
+
+    const firstFail = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'expired_lock_test', password: 'incorrecta' });
+    expect(firstFail.status).toBe(401);
+    expect(firstFail.body.error.details.intentosRestantes).toBe(4);
+  });
+
+  it('AUD-02: anular pago de garantía retenida marca la garantía como ANULADA y devuelve garantiaRetenida=0', async () => {
+    const garPay = await request(app)
+      .post('/api/pagos')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        contratoId: contratoCreadoId,
+        metodoPagoId: metodoEfectivoId,
+        tipo: 'garantia',
+        monto: 180
+      });
+    expect(garPay.status).toBe(201);
+    expect(garPay.body.data.resumenFinanciero.garantiaRetenida).toBe(180);
+
+    const voidRes = await request(app)
+      .patch(`/api/pagos/${garPay.body.data.pago.id}/anular`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ motivo: 'Garantia registrada por equivocacion' });
+    expect(voidRes.status).toBe(200);
+    expect(voidRes.body.data.resumenFinanciero.garantiaRetenida).toBe(0);
+  });
+
+  it('AUD-03: reactivar contrato de FINALIZADO a VIGENTE devuelve el vehículo a ALQUILADO', async () => {
+    const finRes = await request(app)
+      .patch(`/api/contratos/${contratoCreadoId}/estado`)
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ estado: 'FINALIZADO' });
+    expect(finRes.status).toBe(200);
+
+    const reactRes = await request(app)
+      .patch(`/api/contratos/${contratoCreadoId}/estado`)
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ estado: 'VIGENTE' });
+    expect(reactRes.status).toBe(200);
+
+    const vehCheck = await request(app)
+      .get(`/api/vehiculos/${vehiculoDisponibleId}`)
+      .set('Authorization', `Bearer ${operatorToken}`);
+    expect(vehCheck.body.data.estado).toBe('ALQUILADO');
+  });
+
+  it('AUD-05: detección de N.° de operación duplicado es insensible a mayúsculas y espacios', async () => {
+    const first = await request(app)
+      .post('/api/pagos')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        contratoId: contratoCreadoId,
+        metodoPagoId: metodoYapeId,
+        tipo: 'adelanto',
+        monto: 25,
+        nroOperacion: 'YP-CASE-777'
+      });
+    expect(first.status).toBe(201);
+
+    const dupLower = await request(app)
+      .post('/api/pagos')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        contratoId: contratoCreadoId,
+        metodoPagoId: metodoYapeId,
+        tipo: 'saldo',
+        monto: 25,
+        nroOperacion: '  yp-case-777  '
+      });
+    expect(dupLower.status).toBe(409);
+    expect(dupLower.body.error.code).toBe('DUPLICATE_OPERATION_NUMBER');
+  });
+
+  it('AUD-06: fechas inválidas o rango invertido en reportes y bitácora devuelven 400 (nunca 500)', async () => {
+    const badRep = await request(app)
+      .get('/api/reportes/ingresos?desde=invalida&hasta=2026-11-30')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(badRep.status).toBe(400);
+    expect(badRep.body.error.code).toBe('INVALID_DATE');
+
+    const invertedRange = await request(app)
+      .get('/api/bitacora?desde=2026-12-10&hasta=2026-12-01')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(invertedRange.status).toBe(400);
+    expect(invertedRange.body.error.code).toBe('INVALID_DATE_RANGE');
+  });
+
+  it('AUD-09: editar DNI de un cliente a uno existente de otro cliente devuelve 409 DUPLICATE_DOCUMENT', async () => {
+    const otherCli = await request(app)
+      .post('/api/clientes')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        tipoDocumento: 'DNI',
+        nroDocumento: '40998877',
+        nombresCompletos: 'Segundo Cliente',
+        telefono: '953111222',
+        licenciaConducir: 'Q40998877',
+        consentimientoDatos: true
+      });
+    expect(otherCli.status).toBe(201);
+
+    const dupUpdate = await request(app)
+      .patch(`/api/clientes/${otherCli.body.data.id}`)
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ nroDocumento: '40112233' });
+    expect(dupUpdate.status).toBe(409);
+    expect(dupUpdate.body.error.code).toBe('DUPLICATE_DOCUMENT');
+  });
+
+  it('AUD-04: restaurar respaldo desde un Administrador creado posteriormente no falla por FK ni filtra rutas internas', async () => {
+    const bkpRes = await request(app)
+      .post('/api/respaldos/generar')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(bkpRes.status).toBe(201);
+    const bkpName = bkpRes.body.data.respaldo.nombreArchivo as string;
+
+    const newAdm = await request(app)
+      .post('/api/usuarios')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        username: 'admin_posterior',
+        nombreCompleto: 'Admin Nuevo',
+        password: 'PosteriorPassword1!',
+        rol: 'ADMINISTRADOR'
+      });
+    expect(newAdm.status).toBe(201);
+
+    const newAdmLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'admin_posterior', password: 'PosteriorPassword1!' });
+    expect(newAdmLogin.status).toBe(200);
+
+    const restoreOk = await request(app)
+      .post('/api/respaldos/restaurar')
+      .set('Authorization', `Bearer ${newAdmLogin.body.token}`)
+      .send({ nombreArchivo: bkpName });
+    expect(restoreOk.status).toBe(200);
+    expect(restoreOk.body.data.integridad).toBe('ok');
+  });
 });

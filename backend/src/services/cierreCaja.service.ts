@@ -11,9 +11,10 @@ export class CierreCajaService {
     const fecha = fechaRaw && /^\d{4}-\d{2}-\d{2}$/.test(fechaRaw) ? fechaRaw : toLimaDateString();
     const { start, end } = limaDayRange(fecha);
 
-    const [metodos, pagosDelDia] = await Promise.all([
+    const [metodos, pagosDelDia, cierresPreviosDelDia] = await Promise.all([
       metodoPagoRepository.findAll(true),
-      pagoRepository.findMany({ desde: start, hasta: end })
+      pagoRepository.findMany({ desde: start, hasta: end }),
+      cierreCajaRepository.countByFecha(fecha)
     ]);
 
     const efectivoMetodo = metodos.find((m) => m.codigo === 'efectivo');
@@ -35,6 +36,8 @@ export class CierreCajaService {
       ...calculo,
       cantidadPagosVigentes: cantidadVigentes,
       cantidadPagosAnulados: cantidadAnulados,
+      cierresPreviosDelDia,
+      yaExisteCierreFecha: cierresPreviosDelDia > 0,
       pagosDelDia
     };
   }

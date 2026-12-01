@@ -176,6 +176,17 @@ export function CierreCajaPage() {
               Consolidado por método de pago ({resumen.cantidadPagosVigentes} pagos vigentes)
             </h2>
 
+            {resumen.yaExisteCierreFecha && (
+              <div className="alert alert--warn" role="status">
+                <AlertTriangle size={18} aria-hidden="true" />
+                <span>
+                  Ya existe{resumen.cierresPreviosDelDia === 1 ? '' : 'n'}{' '}
+                  <strong>{resumen.cierresPreviosDelDia}</strong> cierre(s) registrado(s) para el{' '}
+                  <strong className="mono">{resumen.fecha}</strong>. Revisa el historial inferior antes de emitir otro cierre.
+                </span>
+              </div>
+            )}
+
             {totales.hayAlerta && (
               <div className="alert alert--error" role="alert">
                 <AlertTriangle size={18} aria-hidden="true" />

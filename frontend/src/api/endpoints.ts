@@ -135,6 +135,11 @@ export const api = {
   pagos: {
     listarMetodos: (activos = true) =>
       apiRequest<{ data: MetodoPago[] }>(`/api/pagos/metodos${buildQuery({ activos })}`),
+    crearMetodo: (payload: { codigo: string; nombre: string; requiereNroOperacion: boolean }) =>
+      apiRequest<{ data: MetodoPago }>('/api/pagos/metodos', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
     listar: (params?: { contratoId?: number; desde?: string; hasta?: string; soloVigentes?: boolean }) =>
       apiRequest<{ data: Pago[] }>(`/api/pagos${buildQuery(params || {})}`),
     verificarOperacion: (nro: string) =>

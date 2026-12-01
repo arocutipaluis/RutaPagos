@@ -73,10 +73,11 @@ export class PagoRepository {
     });
   }
 
-  async findByNroOperacion(nroOperacion: string) {
-    return getPrisma().pago.findMany({
+  async findByNroOperacion(nroOperacionNormalizado: string) {
+    // Búsqueda case-insensitive compatible con SQLite (AUD-05)
+    const rows = await getPrisma().pago.findMany({
       where: {
-        nroOperacion: { equals: nroOperacion }
+        nroOperacion: { not: null }
       },
       include: {
         contrato: {
@@ -90,6 +91,10 @@ export class PagoRepository {
       },
       orderBy: { fechaPago: 'desc' }
     });
+    const target = nroOperacionNormalizado.trim().toUpperCase().replace(/\s+/g, '');
+    return rows.filter(
+      (r) => r.nroOperacion && r.nroOperacion.trim().toUpperCase().replace(/\s+/g, '') === target
+    );
   }
 
   async findLastId(): Promise<number> {

@@ -1,5 +1,5 @@
 import { bitacoraRepository, type CreateBitacoraInput, type ListBitacoraFilter } from '../repositories/bitacora.repository.js';
-import { limaDayRange } from '../utils/date.js';
+import { parseOptionalDateRange } from '../utils/date.js';
 
 export class BitacoraService {
   async registrar(input: CreateBitacoraInput): Promise<void> {
@@ -14,18 +14,15 @@ export class BitacoraService {
     accion?: string;
     limit?: number;
   }) {
+    const { desdeDate, hastaDate } = parseOptionalDateRange(params.desde, params.hasta);
     const filter: ListBitacoraFilter = {
       usuarioId: params.usuarioId,
       entidad: params.entidad,
       accion: params.accion,
-      limit: params.limit
+      limit: params.limit,
+      desde: desdeDate,
+      hasta: hastaDate
     };
-    if (params.desde) {
-      filter.desde = limaDayRange(params.desde).start;
-    }
-    if (params.hasta) {
-      filter.hasta = limaDayRange(params.hasta).end;
-    }
 
     const rows = await bitacoraRepository.findMany(filter);
     return rows.map((row) => {

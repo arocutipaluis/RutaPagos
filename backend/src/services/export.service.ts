@@ -58,18 +58,27 @@ export class ExportService {
 
     const totalRow = wsIngresos.addRow({
       constancia: 'TOTAL',
+      cliente: `Alquiler/Penalidades: ${formatSoles(ingresos.totalAlquilerYPenalidades)} · Garantías: ${formatSoles(ingresos.totalGarantiasRecibidas)}`,
       monto: ingresos.totalIngresos
     });
     totalRow.font = { bold: true };
     wsIngresos.getColumn('monto').numFmt = '"S/ "#,##0.00';
 
-    // Resumen por método al pie de la hoja 1
+    // AUD-14: Resumen por método alineado en columnas anchas (Cliente, Tipo, Monto) sin truncar encabezados
     wsIngresos.addRow([]);
-    const resHead = wsIngresos.addRow(['Resumen por método de pago', 'Cantidad', 'Total (S/)']);
+    const resHead = wsIngresos.addRow({
+      cliente: 'Resumen por método de pago',
+      tipo: 'Pagos',
+      monto: 'Subtotal'
+    });
     resHead.font = { bold: true };
     for (const m of ingresos.totalesPorMetodo) {
-      const r = wsIngresos.addRow([m.nombre, m.cantidad, m.total]);
-      r.getCell(3).numFmt = '"S/ "#,##0.00';
+      const r = wsIngresos.addRow({
+        cliente: m.nombre,
+        tipo: m.cantidad,
+        monto: m.total
+      });
+      r.getCell('monto').numFmt = '"S/ "#,##0.00';
     }
 
     // Hoja 2: Saldos pendientes (RF-16)
@@ -162,14 +171,20 @@ export class ExportService {
       y += 16;
       doc
         .font('Helvetica')
-        .fontSize(10)
+        .fontSize(9.5)
         .fillColor('#334155')
         .text(
-          `Total de ingresos vigentes: ${formatSoles(ingresos.totalIngresos)} (${ingresos.cantidadPagos} pagos)   |   Total por cobrar: ${formatSoles(saldos.totalPorCobrar)} (${saldos.cantidadContratosConSaldo} contratos)`,
+          `Total cobrado vigente: ${formatSoles(ingresos.totalIngresos)} (${ingresos.cantidadPagos} pagos) — Alquiler y penalidades: ${formatSoles(ingresos.totalAlquilerYPenalidades)} | Garantías recibidas: ${formatSoles(ingresos.totalGarantiasRecibidas)}`,
           40,
           y
         );
-      y += 22;
+      y += 15;
+      doc.text(
+        `Saldo total por cobrar: ${formatSoles(saldos.totalPorCobrar)} (${saldos.cantidadContratosConSaldo} contratos con deuda)`,
+        40,
+        y
+      );
+      y += 20;
 
       // Consolidado por método
       doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(11).text('Ingresos por método de pago', 40, y);

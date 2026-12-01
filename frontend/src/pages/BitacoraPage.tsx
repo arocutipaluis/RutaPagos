@@ -3,7 +3,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import type { BitacoraItem } from '../types/models';
-import { formatDateTimePE } from '../utils/format';
+import { formatDateTimePE, formatDetalleBitacora } from '../utils/format';
 
 export function BitacoraPage() {
   const [items, setItems] = useState<BitacoraItem[]>([]);
@@ -165,7 +165,9 @@ export function BitacoraPage() {
                       {item.entidadId ? ` #${item.entidadId}` : ''}
                     </td>
                     <td data-label="Detalle" style={{ maxWidth: '380px', wordBreak: 'break-word' }}>
-                      <span className="text-muted">{item.detalleTexto}</span>
+                      <span className="text-muted">
+                        {formatDetalleBitacora(item.detalle, item.detalleTexto)}
+                      </span>
                     </td>
                     <td data-label="IP" className="mono">
                       {item.ip || '—'}
